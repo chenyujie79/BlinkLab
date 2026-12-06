@@ -1,0 +1,45 @@
+# ================= 密钥 / 环境变量 =================
+.env
+.env.*
+!.env.example
+backend/.env
+deploy/.env
+**/.env.local
+
+# ================= 数据库 / 运行时数据 =================
+*.db
+*.db-shm
+*.db-wal
+backend/data/*.db
+backend/data/*.db-*
+data/*.db
+
+# ================= 证书 / 私钥 =================
+deploy/certs/*.pem
+deploy/certs/*.key
+deploy/certs/*.crt
+
+# ================= Python =================
+backend/.venv/
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ================= 日志 =================
+logs/
+backend/logs/
+*.log
+
+# ================= 本地工具 / AI 记录 =================
+.workbuddy/
+.trae-html-share-packages/
+.trae/
+.vscode/
+.idea/
+.DS_Store
+
+# ================= 依赖 =================
+node_modules/

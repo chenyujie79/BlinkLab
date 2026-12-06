@@ -1,0 +1,43 @@
+# BlinkLab 最小上线编排：app（FastAPI+前端） + nginx（TLS / WSS 反代）
+#
+# 首次部署：
+#   1. cp deploy/.env.example deploy/.env 并填写 API_KEY / CORS_ORIGINS / LLM_API_KEY
+#   2. powershell -File deploy/gen-self-signed-cert.ps1 -Domain <你的域名或IP>
+#      （正式环境请换成受信任证书，放到 deploy/certs/fullchain.pem + privkey.pem）
+#   3. docker compose up -d --build
+#   4. 浏览器访问 https://<域名>/static/integrated-source.html
+#      右上角 KEY 按钮填入 deploy/.env 里的 API_KEY
+
+services:
+  app:
+    build: .
+    image: blinklab:latest
+    restart: unless-stopped
+    env_file:
+      - ./deploy/.env
+    environment:
+      DEV_MODE: "false"
+      DB_PATH: /app/backend/data/blinklab.db
+      LOG_DIR: /app/logs
+    volumes:
+      - blinklab_data:/app/backend/data
+      - blinklab_logs:/app/logs
+    expose:
+      - "8000"
+
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/nginx/conf.d:/etc/nginx/conf.d:ro
+      - ./deploy/certs:/etc/nginx/certs:ro
+
+volumes:
+  blinklab_data:
+  blinklab_logs:

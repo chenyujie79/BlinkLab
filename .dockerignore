@@ -1,0 +1,16 @@
+.git
+.gitignore
+backend/.venv
+backend/.env
+backend/data
+backend/logs
+backend/logs*
+logs
+deploy/certs
+**/__pycache__
+**/*.pyc
+**/*.pyo
+*.db
+*.db-shm
+*.db-wal
+.env
