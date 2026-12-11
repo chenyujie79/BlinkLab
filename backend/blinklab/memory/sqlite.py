@@ -81,6 +81,22 @@ CREATE TABLE IF NOT EXISTS blinklab_user_llm_keys (
 """
 
 
+_CURRENT_SCHEMA_VERSION = 1
+
+
+def _apply_migrations(conn: sqlite3.Connection) -> None:
+    """极简迁移：用 PRAGMA user_version 记录版本。
+
+    v1 是当前基线（表结构由 _SCHEMA 创建）。以后加字段时，
+    在这里追加 `if current < N: ...` 并更新版本号。
+    """
+    current = int(conn.execute("PRAGMA user_version").fetchone()[0])
+    if current < 1:
+        conn.execute(f"PRAGMA user_version = {_CURRENT_SCHEMA_VERSION}")
+        conn.commit()
+        logger.info("数据库迁移: user_version %s → %s", current, _CURRENT_SCHEMA_VERSION)
+
+
 def init_database(settings: Settings | None = None) -> Path:
     """确保 DB 文件和目录存在，创建长期记忆表。返回 db 绝对路径。"""
     settings = settings or get_settings()
@@ -89,9 +105,10 @@ def init_database(settings: Settings | None = None) -> Path:
     # 父目录
     db_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # 建表
+    # 建表 + 迁移
     with sqlite3.connect(str(db_path)) as conn:
         conn.executescript(_SCHEMA)
+        _apply_migrations(conn)
         conn.commit()
 
     logger.info("SQLite 初始化完成: %s", db_path)

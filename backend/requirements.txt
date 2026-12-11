@@ -10,6 +10,7 @@ attrs==26.1.0
 certifi==2026.11.20
 charset-normalizer==3.5.3
 click==8.5.1
+cryptography==51.0.1
 distro==1.9.0
 fastapi==0.165.0
 frozenlist==1.8.0
@@ -22,9 +23,11 @@ httpx2==2.16.2
 idna==3.20
 jsonpatch==1.48
 jsonpointer==3.12
+langchain-anthropic==1.7.13
 langchain-classic==1.1.0
 langchain-community==0.4.2
 langchain-core==1.8.5
+langchain-openai==1.8.5
 langchain-protocol==0.0.22
 langchain-text-splitters==1.2.0
 langgraph==1.2.24
@@ -35,6 +38,7 @@ langgraph-sdk==0.4.14
 langsmith==0.16.3
 multidict==7.2.1
 numpy==2.5.5
+openai==3.60.0
 opentelemetry-api==1.45.2
 orjson==3.13.0
 ormsgpack==1.13.1

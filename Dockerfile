@@ -16,9 +16,9 @@ RUN apt-get update \
 COPY backend/requirements.txt /app/backend/requirements.txt
 RUN pip install --no-cache-dir -r /app/backend/requirements.txt
 
-# 业务代码 + 前端（后端 /static 挂载需要 /app/仿真测试）
+# 业务代码 + 前端（后端 /static 挂载需要 /app/frontend）
 COPY backend /app/backend
-COPY 仿真测试 /app/仿真测试
+COPY frontend /app/frontend
 
 # 非 root 运行；data / logs 预建并授权
 RUN useradd -m -u 10001 blinklab \

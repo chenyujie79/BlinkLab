@@ -16,6 +16,7 @@ from langchain_core.language_models import BaseChatModel
 from langchain_core.messages import BaseMessage
 
 from .config import Settings, get_settings
+from blinklab.security.url_guard import validate_base_url
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +153,7 @@ class LLMGateway:
 
     def __init__(
         self,
-        primary: BaseChatModel,
+        primary: Optional[BaseChatModel],
         settings: Settings,
         fallback: Optional[BaseChatModel] = None,
     ) -> None:
@@ -183,12 +184,16 @@ class LLMGateway:
     def from_settings(cls, settings: Optional[Settings] = None) -> "LLMGateway":
         """工厂：从 Settings 构造网关。全局单例。"""
         settings = settings or get_settings()
-        primary = _build_model(
-            provider=settings.llm_provider,
-            model=settings.llm_model,
-            api_key=settings.llm_api_key,
-            base_url=settings.llm_base_url,
-        )
+        # BYOK 部署可以完全不配置服务器 Key；此时全局网关只保留配置信息，
+        # /ready 会返回 not_ready，但用户自己的 Key 仍然可以正常调用。
+        primary = None
+        if (settings.llm_api_key or "").strip():
+            primary = _build_model(
+                provider=settings.llm_provider,
+                model=settings.llm_model,
+                api_key=settings.llm_api_key,
+                base_url=settings.llm_base_url,
+            )
         fallback = None
         if settings.llm_fallback_provider and settings.llm_fallback_api_key:
             fallback = _build_model(
@@ -231,11 +236,19 @@ class LLMGateway:
         if not model:
             raise ValueError("用户未指定模型名")
 
+        # 运行期只做字面 IP 校验（不做 DNS，避免阻塞事件循环）；
+        # 保存时已经在 REST 端点做过完整 DNS 校验。
+        safe_base_url = validate_base_url(
+            base_url or "",
+            allow_private=settings.dev_mode,
+            resolve=False,
+        )
+
         primary = _build_model(
             provider=provider,
             model=model,
             api_key=api_key,
-            base_url=(base_url or "").strip(),
+            base_url=safe_base_url,
         )
         inst = cls(primary, settings, fallback=None)
         inst.provider = provider
@@ -282,6 +295,10 @@ class LLMGateway:
         **kwargs: Any,
     ) -> CallResult:
         """异步调用 LLM，自动重试 + 预算检查 + fallback。"""
+        if self.primary is None:
+            raise LLMKeyMissing(
+                "未配置服务器 LLM Key（BYOK 模式下仅使用用户自己的 Key）"
+            )
         estimated_input = _messages_token_estimate(messages)
         self._check_budget(estimated_input, task_type)
 

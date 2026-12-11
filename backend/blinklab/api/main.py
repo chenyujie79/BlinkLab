@@ -50,6 +50,7 @@ from blinklab.schemas.api import (
 )
 from blinklab.security import byok_crypto
 from blinklab.security import users as user_store
+from blinklab.security.url_guard import validate_base_url
 from blinklab.tools.ws_bridge import WSBridge
 
 logger = logging.getLogger(__name__)
@@ -99,7 +100,7 @@ async def lifespan(app: FastAPI):
         from blinklab.kb.init import run_all_seed
         BASE_DIR = Path(__file__).resolve().parent.parent.parent
         wokwi_candidates = [
-            BASE_DIR / ".." / "仿真测试" / "wokwi-components.json",
+            BASE_DIR / ".." / "frontend" / "wokwi-components.json",
             BASE_DIR / "wokwi-components.json",
         ]
         wokwi = next((p for p in wokwi_candidates if p.exists()), None)
@@ -196,9 +197,9 @@ _logger = _logging.getLogger("blinklab.api.main")
 
 # 尝试多个候选路径找前端目录
 _candidates = [
-    _Path(__file__).resolve().parent.parent.parent / "仿真测试",           # backend/blinklab/api → backend → project_root/仿真测试
-    _Path(__file__).resolve().parent.parent / "仿真测试",                  # backend/blinklab → backend/仿真测试 (可能)
-    _Path.cwd().parent / "仿真测试",
+    _Path(__file__).resolve().parent.parent.parent / "frontend",           # backend/blinklab/api → backend → project_root/frontend
+    _Path(__file__).resolve().parent.parent / "frontend",                  # backend/blinklab → backend/frontend (可能)
+    _Path.cwd().parent / "frontend",
 ]
 _frontend_dir = None
 for _c in _candidates:
@@ -258,6 +259,14 @@ async def ready(fresh: bool = False) -> dict[str, Any]:
         return {**cached, "cached": True}
 
     gw: LLMGateway = app.state.llm_gateway
+    if gw.primary is None:
+        return {
+            "status": "not_ready",
+            "db_ok": app.state.db_path.exists(),
+            "llm_ok": False,
+            "detail": "未配置服务器 LLM Key（BYOK 模式，/ready 不调用模型）",
+            "cached": False,
+        }
     try:
         from langchain_core.messages import HumanMessage
         result = await gw.ainvoke([HumanMessage(content="ping")], task_type="generic")
@@ -351,8 +360,24 @@ def _check_login_rate(key: str) -> None:
         raise HTTPException(status_code=429, detail="登录尝试过于频繁，请 5 分钟后再试")
 
 
+# 注册限流（防止邀请码爆破）
+_REGISTER_ATTEMPTS: dict[str, list[float]] = {}
+_REGISTER_MAX_ATTEMPTS = 10
+
+
+def _check_register_rate(key: str) -> None:
+    now = time.time()
+    bucket = [t for t in _REGISTER_ATTEMPTS.get(key, []) if now - t < _LOGIN_WINDOW]
+    _REGISTER_ATTEMPTS[key] = bucket
+    if len(bucket) >= _REGISTER_MAX_ATTEMPTS:
+        raise HTTPException(status_code=429, detail="注册尝试过于频繁，请 5 分钟后再试")
+
+
 @app.post("/api/auth/register")
-async def auth_register(req: RegisterRequest) -> dict[str, Any]:
+async def auth_register(req: RegisterRequest, request: Request) -> dict[str, Any]:
+    rl_key = _client_key(request)
+    _check_register_rate(rl_key)
+    _REGISTER_ATTEMPTS.setdefault(rl_key, []).append(time.time())
     try:
         user = await asyncio.to_thread(
             user_store.register_user, req.username, req.password, req.invite_code
@@ -411,12 +436,20 @@ async def get_llm_key(user: dict = Depends(require_user)) -> dict[str, Any]:
 
 @app.put("/api/user/llm-key")
 async def put_llm_key(req: LLMKeyRequest, user: dict = Depends(require_user)) -> dict[str, Any]:
+    settings = app.state.settings
+    try:
+        # 保存时做完整 DNS 校验，阻止指向内网/云元数据的 Base URL（SSRF）
+        base_url = await asyncio.to_thread(
+            validate_base_url, req.base_url, settings.dev_mode, True
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     try:
         await asyncio.to_thread(
             user_store.save_user_key,
             user["id"],
             req.provider,
-            req.base_url,
+            base_url,
             req.model,
             req.api_key,
         )
@@ -451,9 +484,12 @@ async def chat(req: ChatRequest, user: dict = Depends(require_user)) -> ChatResp
     if not api_key or not meta:
         raise HTTPException(status_code=400, detail="请先在设置中配置你的模型 Key")
 
-    gw: LLMGateway = LLMGateway.from_user_key(
-        api_key, meta["provider"], meta["base_url"], meta["model"], settings
-    )
+    try:
+        gw: LLMGateway = LLMGateway.from_user_key(
+            api_key, meta["provider"], meta["base_url"], meta["model"], settings
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
     gw.reset_session_budget(req.task_type)
 
     if app.state.graph is not None:
@@ -600,13 +636,20 @@ async def ws_agent(ws: WebSocket) -> None:
                     continue
 
                 # ---- 每用户独立网关：只用本人 Key，不回退服务器额度 ----
-                gw = LLMGateway.from_user_key(
-                    api_key,
-                    key_meta["provider"],
-                    key_meta["base_url"],
-                    key_meta["model"],
-                    settings,
-                )
+                try:
+                    gw = LLMGateway.from_user_key(
+                        api_key,
+                        key_meta["provider"],
+                        key_meta["base_url"],
+                        key_meta["model"],
+                        settings,
+                    )
+                except Exception as exc:
+                    await ws.send_json({
+                        "type": WSEvent.AGENT_ERROR, "thread_id": thread_id,
+                        "payload": {"code": "LLM_KEY_ERROR", "message": str(exc)},
+                    })
+                    continue
                 gw.reset_session_budget(task_type)
 
                 from blinklab.graph.agent import build_graph
