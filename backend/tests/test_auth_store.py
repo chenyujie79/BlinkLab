@@ -14,7 +14,6 @@ def settings(tmp_path):
     value = Settings(
         db_path=str(tmp_path / "auth.db"),
         byok_master_key=MASTER,
-        invite_code="invite-123",
         session_ttl_hours=1,
     )
     init_database(value)
@@ -22,7 +21,7 @@ def settings(tmp_path):
 
 
 def test_register_login_session(settings):
-    user = users.register_user("alice", "password123", "invite-123", settings)
+    user = users.register_user("alice", "password123", settings)
     assert user["username"] == "alice"
     assert users.authenticate("alice", "password123", settings)["id"] == user["id"]
     assert users.authenticate("alice", "wrong-password", settings) is None
@@ -33,19 +32,21 @@ def test_register_login_session(settings):
     assert users.get_session_user(token, settings) is None
 
 
-def test_register_requires_invite(settings):
+def test_register_validation(settings):
     with pytest.raises(users.AuthError):
-        users.register_user("bob", "password123", "wrong", settings)
+        users.register_user("ab", "password123", settings)
+    with pytest.raises(users.AuthError):
+        users.register_user("validuser", "short", settings)
 
 
 def test_duplicate_username(settings):
-    users.register_user("carol", "password123", "invite-123", settings)
+    users.register_user("carol", "password123", settings)
     with pytest.raises(users.AuthError):
-        users.register_user("carol", "password123", "invite-123", settings)
+        users.register_user("carol", "password123", settings)
 
 
 def test_user_key_roundtrip(settings):
-    user = users.register_user("dave", "password123", "invite-123", settings)
+    user = users.register_user("dave", "password123", settings)
     users.save_user_key(
         user["id"],
         "openai_compatible",

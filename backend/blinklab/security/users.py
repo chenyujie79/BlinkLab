@@ -73,14 +73,9 @@ def _hash_token(token: str) -> str:
 def register_user(
     username: str,
     password: str,
-    invite_code: str,
     settings: Settings | None = None,
 ) -> dict:
     settings = settings or get_settings()
-    if not settings.invite_code:
-        raise AuthError("注册未开放（未配置邀请码）", 403)
-    if not hmac.compare_digest((invite_code or "").strip(), settings.invite_code):
-        raise AuthError("邀请码错误", 403)
     username = (username or "").strip()
     if not _USERNAME_RE.match(username):
         raise AuthError("用户名需为 3-32 位的字母、数字、下划线、点或连字符")

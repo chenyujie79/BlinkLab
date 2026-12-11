@@ -70,13 +70,12 @@ python -c "import base64,secrets;print(base64.b64encode(secrets.token_bytes(32))
 
 ```ini
 BYOK_MASTER_KEY=<上一步生成的值>
-INVITE_CODE=<你自己的邀请码>
 ```
 
 说明：
 
 - `BYOK_MASTER_KEY` 必须固定保存。丢失后，已保存的用户 Key 无法解密。
-- `INVITE_CODE` 留空会关闭注册。
+- 注册默认开放，接口按 IP 做了注册限流。
 - `LLM_API_KEY` 可以留空。纯 BYOK 模式下服务器不调用模型，只有 `/ready` 探针会用到它。
 - `LLM_PROVIDER / LLM_BASE_URL / LLM_MODEL` 是服务端默认值，用户可以在页面里覆盖。
 
@@ -95,7 +94,7 @@ http://127.0.0.1:8000/static/integrated-source.html
 ### 5. 使用流程
 
 1. 点右上角 **KEY**
-2. 用邀请码注册，然后登录
+2. 注册并登录
 3. 填写自己的模型配置：Provider、Base URL、模型名、API Key，保存
 4. 回到画布，用自然语言描述需求并发送
 
@@ -113,7 +112,6 @@ cp deploy/.env.example deploy/.env
 API_KEY=<全局访问令牌，浏览器 KEY 弹窗里填同一个值>
 CORS_ORIGINS=https://localhost   # 或你的域名
 BYOK_MASTER_KEY=<32 字节 base64>
-INVITE_CODE=<邀请码>
 LLM_API_KEY=                    # 纯 BYOK 可留空
 ```
 
@@ -144,7 +142,6 @@ https://localhost/static/integrated-source.html
 | 变量 | 必填 | 说明 |
 | --- | --- | --- |
 | `BYOK_MASTER_KEY` | 是（使用 BYOK 时） | 32 字节随机数的 base64，用于派生用户加密密钥 |
-| `INVITE_CODE` | 是（开放注册时） | 注册邀请码；留空关闭注册 |
 | `API_KEY` | 生产建议 | 全局访问令牌；留空则不做外层校验 |
 | `CORS_ORIGINS` | 生产建议 | 允许的前端 Origin，逗号分隔 |
 | `LLM_PROVIDER` | 否 | `openai_compatible` / `openai` / `deepseek` / `qwen` / `anthropic` |
@@ -162,7 +159,7 @@ https://localhost/static/integrated-source.html
 
 | 方法 | 路径 | 说明 |
 | --- | --- | --- |
-| POST | `/api/auth/register` | 邀请码注册，返回会话 token |
+| POST | `/api/auth/register` | 开放注册，返回会话 token |
 | POST | `/api/auth/login` | 登录 |
 | POST | `/api/auth/logout` | 退出登录 |
 | GET | `/api/auth/me` | 当前用户与 Key 状态 |
@@ -220,7 +217,7 @@ docker-compose.yml
 用户名需 3-32 位字母/数字/`_`/`.`/`-`，密码至少 8 位。
 
 **登录提示用户名或密码错误**
-先确认是否已经用邀请码注册；注册成功会自动登录。
+先确认是否已经注册；注册成功会自动登录。
 
 **发送消息提示 `LLM_KEY_MISSING`**
 在 KEY 弹窗里配置个人模型 Key，并确认已登录。

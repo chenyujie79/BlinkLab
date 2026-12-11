@@ -63,8 +63,6 @@ class Settings(BaseSettings):
     # ---- BYOK（用户自带模型 Key）----
     # 主密钥：32 字节随机数的 base64 编码（44 字符）。缺失时用户 Key 功能不可用。
     byok_master_key: str = ""
-    # 邀请码：注册时必须匹配；留空表示关闭注册
-    invite_code: str = ""
     # 登录会话有效期（小时）
     session_ttl_hours: int = 168
 

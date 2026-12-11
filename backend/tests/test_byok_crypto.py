@@ -12,7 +12,6 @@ def _settings(tmp_path, master: str = MASTER) -> Settings:
     return Settings(
         db_path=str(tmp_path / "crypto.db"),
         byok_master_key=master,
-        invite_code="invite",
     )
 
 

@@ -360,7 +360,7 @@ def _check_login_rate(key: str) -> None:
         raise HTTPException(status_code=429, detail="登录尝试过于频繁，请 5 分钟后再试")
 
 
-# 注册限流（防止邀请码爆破）
+# 注册限流（防止批量注册/接口滥用）
 _REGISTER_ATTEMPTS: dict[str, list[float]] = {}
 _REGISTER_MAX_ATTEMPTS = 10
 
@@ -380,7 +380,7 @@ async def auth_register(req: RegisterRequest, request: Request) -> dict[str, Any
     _REGISTER_ATTEMPTS.setdefault(rl_key, []).append(time.time())
     try:
         user = await asyncio.to_thread(
-            user_store.register_user, req.username, req.password, req.invite_code
+            user_store.register_user, req.username, req.password
         )
     except user_store.AuthError as exc:
         raise HTTPException(status_code=exc.status, detail=exc.message)
